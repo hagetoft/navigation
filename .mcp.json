@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "avanza": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "avanza-mcp@2.2.0"
+      ],
+      "env": {}
+    }
+  }
+}
