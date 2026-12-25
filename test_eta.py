@@ -1,5 +1,5 @@
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -55,6 +55,17 @@ def test_rhumb_bearing_quadrants(dest, low, high):
     assert low < eta.rhumb_bearing_deg(0.0, 0.0, *dest) < high
 
 
+@pytest.mark.parametrize("points, expected", [
+    ((57.0, 11.0, 57.0, 12.0), 90),       # due east
+    ((57.0, 12.0, 57.0, 11.0), 270),      # due west
+    ((57.0, 179.5, 57.0, -179.5), 90),    # due east across the date line
+    ((57.0, 11.0, 58.0, 11.0), 0),
+    ((58.0, 11.0, 57.0, 11.0), 180),
+])
+def test_rhumb_bearing_cardinal_directions(points, expected):
+    assert eta.rhumb_bearing_deg(*points) == pytest.approx(expected)
+
+
 def test_travel_time():
     assert eta.travel_time(50, 20) == timedelta(hours=2, minutes=30)
 
@@ -92,3 +103,27 @@ def test_command_line(monkeypatch, capsys, method, name):
     assert f"Method: {name}" in out
     assert "Travel time:      01:00:00" in out
     assert "2025-08-28 15:30:00" in out
+
+
+@pytest.mark.parametrize("depart, expected", [
+    ("2026-03-28T22:00", "2026-03-29 09:00:00 CEST"),  # clocks go forward
+    ("2026-10-24T22:00", "2026-10-25 07:00:00 CET"),   # clocks go back
+    ("2026-06-01T22:00", "2026-06-02 08:00:00 CEST"),  # no change
+])
+def test_eta_across_daylight_saving_change(monkeypatch, capsys, depart, expected):
+    monkeypatch.setattr(sys, "argv", [
+        "eta.py", "--start", "57,11", "--dest", "58,11",
+        "--speed", str(ONE_DEGREE_NM / 10), "--depart", depart,
+    ])
+    eta.main()
+    assert f"ETA:               {expected}" in capsys.readouterr().out
+
+
+def test_add_elapsed_keeps_naive_datetimes_naive():
+    assert eta.add_elapsed(datetime(2026, 1, 1), timedelta(hours=1)) == datetime(2026, 1, 1, 1)
+
+
+def test_add_elapsed_measures_real_time():
+    start = eta.parse_departure("2026-03-28T22:00")
+    arrival = eta.add_elapsed(start, timedelta(hours=10))
+    assert arrival.astimezone(timezone.utc) - start.astimezone(timezone.utc) == timedelta(hours=10)

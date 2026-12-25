@@ -8,7 +8,7 @@ Examples:
 """
 import math
 import argparse
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 try:
     from zoneinfo import ZoneInfo  # Python 3.9+
 except Exception:
@@ -68,10 +68,7 @@ def rhumb_bearing_deg(lat1, lon1, lat2, lon2):
         dpsi = math.log(math.tan(math.pi/4 + phi2/2) / math.tan(math.pi/4 + phi1/2))
     else:
         dpsi = 0.0
-    if abs(dpsi) > 1e-12:
-        theta = math.atan2(dlam, dpsi)
-    else:
-        theta = 0.0 if dlam >= 0 else math.pi
+    theta = math.atan2(dlam, dpsi)
     return (rad2deg(theta) + 360.0) % 360.0
 
 def travel_time(distance_nm, speed_knots):
@@ -79,6 +76,12 @@ def travel_time(distance_nm, speed_knots):
         raise ValueError("Speed in knots must be > 0.")
     hours = distance_nm / float(speed_knots)
     return timedelta(seconds=hours * 3600.0)
+
+def add_elapsed(dt, elapsed):
+    """Add real elapsed time, going via UTC so daylight-saving changes are respected."""
+    if dt.tzinfo is None:
+        return dt + elapsed
+    return (dt.astimezone(timezone.utc) + elapsed).astimezone(dt.tzinfo)
 
 def parse_departure(depart_str):
     if not depart_str:
@@ -125,7 +128,7 @@ def main():
 
     tt = travel_time(dist_nm, args.speed)
     depart_dt = parse_departure(args.depart)
-    eta_dt = depart_dt + tt
+    eta_dt = add_elapsed(depart_dt, tt)
 
     # Output
     def fmt_td(td: timedelta):
