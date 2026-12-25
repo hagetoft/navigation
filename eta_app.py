@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 import math
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 try:
     from zoneinfo import ZoneInfo  # Python 3.9+
 except Exception:
@@ -111,10 +111,7 @@ def rhumb_bearing_deg(lat1, lon1, lat2, lon2):
         dpsi = math.log(math.tan(math.pi/4 + phi2/2) / math.tan(math.pi/4 + phi1/2))
     else:
         dpsi = 0.0
-    if abs(dpsi) > 1e-12:
-        theta = math.atan2(dlam, dpsi)
-    else:
-        theta = 0.0 if dlam >= 0 else math.pi
+    theta = math.atan2(dlam, dpsi)
     return (rad2deg(theta) + 360.0) % 360.0
 
 def travel_time(distance_nm, speed_knots):
@@ -122,6 +119,12 @@ def travel_time(distance_nm, speed_knots):
         raise ValueError("Speed in knots must be > 0.")
     hours = distance_nm / float(speed_knots)
     return timedelta(seconds=hours * 3600.0)
+
+def add_elapsed(dt, elapsed):
+    """Add real elapsed time, going via UTC so daylight-saving changes are respected."""
+    if dt.tzinfo is None:
+        return dt + elapsed
+    return (dt.astimezone(timezone.utc) + elapsed).astimezone(dt.tzinfo)
 
 def fmt_td(td: timedelta):
     total_seconds = int(round(td.total_seconds()))
@@ -211,7 +214,7 @@ def generate_gpx(points, start, dest, method_name, speed_knots, dt_dep=None, inc
         cum = cumulative_distances_nm(points)
         for i, (lon, lat) in enumerate(points):
             hours = cum[i] / float(speed_knots)
-            t = dt_dep + timedelta(hours=hours)
+            t = add_elapsed(dt_dep, timedelta(hours=hours))
             t_iso = t.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ") if ZoneInfo else t.strftime("%Y-%m-%dT%H:%M:%SZ")
             trkpts.append(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}"><time>{t_iso}</time></trkpt>')
     else:
@@ -316,7 +319,7 @@ if submit:
             dt_dep = datetime.combine(dep_date, dep_time, tzinfo=tz)
         else:
             dt_dep = datetime.now(ZoneInfo("Europe/Stockholm")) if ZoneInfo else datetime.now()
-        dt_eta = dt_dep + tt
+        dt_eta = add_elapsed(dt_dep, tt)
 
         # Results
         m1, m2, m3, m4 = st.columns(4)
